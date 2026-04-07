@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Resume Analyzer + Job Matcher</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f0f11;
+      --bg2: #18181c;
+      --bg3: #222228;
+      --border: rgba(255,255,255,0.08);
+      --border-hover: rgba(255,255,255,0.16);
+      --text: #f0f0f2;
+      --muted: #888892;
+      --accent: #6c6ef7;
+      --accent-dim: rgba(108,110,247,0.15);
+      --green: #3ecf8e;
+      --green-dim: rgba(62,207,142,0.12);
+      --amber: #f5a623;
+      --amber-dim: rgba(245,166,35,0.12);
+      --coral: #f06060;
+      --radius: 12px;
+      --radius-sm: 8px;
+      font-size: 16px;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', system-ui, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem 4rem;
+    }
+
+    /* ---------- TYPOGRAPHY ---------- */
+    h1 { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.03em; }
+    h2 { font-size: 1rem; font-weight: 600; }
+
+    /* ---------- LAYOUT ---------- */
+    .wrap { width: 100%; max-width: 720px; }
+
+    .nav {
+      display: flex; align-items: center; gap: 10px;
+      margin-bottom: 2.5rem;
+    }
+    .nav-logo {
+      width: 34px; height: 34px; border-radius: 9px;
+      background: var(--accent); display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+    }
+    .nav h1 { font-size: 1.1rem; font-weight: 600; }
+
+    /* ---------- API KEY BANNER ---------- */
+    .api-bar {
+      background: var(--bg2); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 14px 16px;
+      display: flex; gap: 10px; align-items: center; margin-bottom: 1.5rem;
+    }
+    .api-bar label { font-size: 13px; color: var(--muted); white-space: nowrap; }
+    .api-bar input {
+      flex: 1; background: var(--bg3); border: 1px solid var(--border);
+      border-radius: var(--radius-sm); padding: 8px 12px;
+      font-size: 13px; color: var(--text); font-family: 'Courier New', monospace;
+      outline: none;
+    }
+    .api-bar input:focus { border-color: var(--accent); }
+    .api-bar input::placeholder { color: var(--muted); }
+
+    /* ---------- UPLOAD CARD ---------- */
+    .upload-card {
+      background: var(--bg2); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 2rem;
+      margin-bottom: 1.5rem;
+    }
+    .upload-card h2 { margin-bottom: 1rem; }
+
+    .drop-zone {
+      border: 1.5px dashed var(--border-hover);
+      border-radius: var(--radius-sm); padding: 2.5rem 1rem;
+      text-align: center; cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+      background: var(--bg3);
+    }
+    .drop-zone:hover, .drop-zone.over {
+      background: var(--accent-dim); border-color: var(--accent);
+    }
+    .drop-zone .icon { font-size: 2rem; margin-bottom: 10px; }
+    .drop-zone p { font-size: 14px; color: var(--muted); }
+    .drop-zone p span { color: var(--accent); font-weight: 600; cursor: pointer; }
+    #file-input { display: none; }
+
+    .divider { display: flex; align-items: center; gap: 12px; margin: 1.25rem 0; }
+    .divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+    .divider span { font-size: 12px; color: var(--muted); }
+
+    textarea {
+      width: 100%; background: var(--bg3); border: 1px solid var(--border);
+      border-radius: var(--radius-sm); padding: 12px 14px;
+      font-size: 14px; color: var(--text); font-family: inherit;
+      resize: vertical; min-height: 130px; outline: none; line-height: 1.6;
+    }
+    textarea:focus { border-color: var(--accent); }
+    textarea::placeholder { color: var(--muted); }
+
+    .file-chosen {
+      display: flex; align-items: center; gap: 10px;
+      padding: 10px 14px; background: var(--green-dim);
+      border: 1px solid rgba(62,207,142,0.2); border-radius: var(--radius-sm);
+      margin-top: 12px; font-size: 13px;
+    }
+    .file-chosen .fname { font-weight: 600; color: var(--green); }
+    .file-chosen .fsize { color: var(--muted); margin-left: auto; }
+
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 10px 20px; border-radius: var(--radius-sm);
+      font-size: 14px; font-weight: 600; cursor: pointer;
+      border: 1px solid var(--border); background: var(--bg3);
+      color: var(--text); transition: background 0.12s, transform 0.1s;
+      font-family: inherit;
+    }
+    .btn:hover { background: var(--bg2); border-color: var(--border-hover); }
+    .btn:active { transform: scale(0.98); }
+    .btn-accent {
+      background: var(--accent); border-color: transparent; color: #fff;
+    }
+    .btn-accent:hover { background: #5557e0; }
+    .btn-row { display: flex; justify-content: flex-end; gap: 10px; margin-top: 1rem; }
+
+    /* ---------- LOADING ---------- */
+    #loading { display: none; text-align: center; padding: 3rem 0; }
+    .spinner {
+      width: 36px; height: 36px; border: 2.5px solid var(--border);
+      border-top-color: var(--accent); border-radius: 50%;
+      animation: spin 0.75s linear infinite; margin: 0 auto 1rem;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #loading p { font-size: 14px; color: var(--muted); }
+
+    /* ---------- RESULTS ---------- */
+    #results { display: none; }
+    .results-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 1.25rem;
+    }
+    .results-header h2 { font-size: 1.1rem; }
+
+    /* Tabs */
+    .tabs { display: flex; gap: 4px; margin-bottom: 1.25rem; background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 4px; }
+    .tab {
+      flex: 1; padding: 8px; font-size: 13px; font-weight: 500;
+      text-align: center; cursor: pointer; border-radius: 6px;
+      color: var(--muted); border: none; background: none; font-family: inherit;
+      transition: background 0.12s, color 0.12s;
+    }
+    .tab.active { background: var(--bg3); color: var(--text); }
+
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+
+    /* Skills */
+    .skill-section { margin-bottom: 1.25rem; }
+    .skill-section label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); display: block; margin-bottom: 8px; }
+    .tags { display: flex; flex-wrap: wrap; gap: 8px; }
+    .tag { padding: 5px 13px; border-radius: 999px; font-size: 13px; font-weight: 500; }
+    .tag-tech { background: var(--accent-dim); color: #a5a6f8; border: 1px solid rgba(108,110,247,0.25); }
+    .tag-soft { background: var(--green-dim); color: #3ecf8e; border: 1px solid rgba(62,207,142,0.2); }
+    .tag-domain { background: var(--amber-dim); color: var(--amber); border: 1px solid rgba(245,166,35,0.2); }
+
+    /* Job cards */
+    .job-card {
+      background: var(--bg2); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 1rem 1.25rem;
+      margin-bottom: 10px; display: flex; align-items: flex-start; gap: 16px;
+      transition: border-color 0.15s;
+    }
+    .job-card:hover { border-color: var(--border-hover); }
+    .job-info { flex: 1; }
+    .job-title { font-size: 15px; font-weight: 600; margin-bottom: 3px; }
+    .job-company { font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+    .job-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+    .job-tag { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: var(--bg3); color: var(--muted); border: 1px solid var(--border); }
+    .match-score { text-align: right; min-width: 56px; }
+    .match-pct { font-size: 1.4rem; font-weight: 700; line-height: 1; }
+    .match-pct.high { color: var(--green); }
+    .match-pct.mid { color: var(--amber); }
+    .match-pct.low { color: var(--coral); }
+    .match-label { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .match-bar-wrap { height: 3px; background: var(--bg3); border-radius: 99px; margin-top: 6px; overflow: hidden; }
+    .match-bar { height: 100%; border-radius: 99px; }
+    .bar-high { background: var(--green); }
+    .bar-mid { background: var(--amber); }
+    .bar-low { background: var(--coral); }
+
+    /* Improvements */
+    .improve-item {
+      display: flex; gap: 14px; align-items: flex-start;
+      padding: 14px 0; border-bottom: 1px solid var(--border);
+    }
+    .improve-item:first-child { padding-top: 0; }
+    .improve-item:last-child { border-bottom: none; padding-bottom: 0; }
+    .imp-num {
+      min-width: 26px; height: 26px; border-radius: 50%;
+      background: var(--accent-dim); color: #a5a6f8;
+      font-size: 12px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .imp-body {}
+    .imp-issue { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+    .imp-tip { font-size: 13px; color: var(--muted); line-height: 1.6; }
+
+    /* Improve card wrapper */
+    .card {
+      background: var(--bg2); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 1.25rem 1.5rem;
+    }
+
+    .action-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 1.5rem; }
+
+    /* Error */
+    .error-msg {
+      background: rgba(240,96,96,0.1); border: 1px solid rgba(240,96,96,0.3);
+      border-radius: var(--radius-sm); padding: 12px 16px;
+      font-size: 14px; color: var(--coral); margin-top: 12px; display: none;
+    }
+  </style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Nav -->
+  <nav class="nav">
+    <h1>Resume Analyzer + Job Matcher</h1>
+  </nav>
+
+  <!-- API Key -->
+  <div class="api-bar">
+    <label>Anthropic API key</label>
+    <input type="password" id="api-key" placeholder="sk-ant-..." />
+  </div>
+
+  <!-- Upload Section -->
+  <div id="upload-section">
+    <div class="upload-card">
+      <h2>Upload your resume</h2>
+
+      <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
+        <div class="icon">📄</div>
+        <p><span>Choose a file</span> or drag and drop here</p>
+        <p style="margin-top:6px; font-size:12px;">PDF · TXT · DOC</p>
+      </div>
+      <input type="file" id="file-input" accept=".pdf,.txt,.doc,.docx" />
+      <div id="file-chosen" class="file-chosen" style="display:none;"></div>
+
+      <div class="divider"><span>or paste resume text</span></div>
+
+      <textarea id="resume-text" placeholder="Paste your resume content here — work experience, skills, education..."></textarea>
+
+      <div id="error-msg" class="error-msg"></div>
+
+      <div class="btn-row">
+        <button class="btn" onclick="clearAll()">Clear</button>
+        <button class="btn btn-accent" onclick="analyze()">Analyze resume →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Loading -->
+  <div id="loading">
+    <div class="spinner"></div>
+    <p id="loading-msg">Reading your resume...</p>
+  </div>
+
+  <!-- Results -->
+  <div id="results">
+    <div class="results-header">
+      <h2>Analysis complete</h2>
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" onclick="showTab('skills', this)">🔍 Skills</button>
+      <button class="tab" onclick="showTab('jobs', this)">💼 Job matches</button>
+      <button class="tab" onclick="showTab('improve', this)">✨ Improvements</button>
+    </div>
+
+    <!-- Skills Tab -->
+    <div class="tab-content active" id="tab-skills">
+      <div class="skill-section">
+        <label>Technical skills</label>
+        <div class="tags" id="skills-tech"></div>
+      </div>
+      <div class="skill-section">
+        <label>Soft skills</label>
+        <div class="tags" id="skills-soft"></div>
+      </div>
+      <div class="skill-section">
+        <label>Domain knowledge</label>
+        <div class="tags" id="skills-domain"></div>
+      </div>
+    </div>
+
+    <!-- Jobs Tab -->
+    <div class="tab-content" id="tab-jobs">
+      <div id="jobs-list"></div>
+    </div>
+
+    <!-- Improve Tab -->
+    <div class="tab-content" id="tab-improve">
+      <div class="card">
+        <div id="improvements-list"></div>
+      </div>
+    </div>
+
+    <div class="action-row">
+      <button class="btn" onclick="reset()">← Analyze another</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  let fileText = '';
+
+  // File picker
+  document.getElementById('file-input').addEventListener('change', e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    loadFile(file);
+  });
+
+  // Drag & drop
+  const dz = document.getElementById('drop-zone');
+  dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('over'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('over'));
+  dz.addEventListener('drop', e => {
+    e.preventDefault(); dz.classList.remove('over');
+    const file = e.dataTransfer.files[0];
+    if (file) loadFile(file);
+  });
+
+  async function loadFile(file) {
+    const fc = document.getElementById('file-chosen');
+    fc.style.display = 'flex';
+    fc.innerHTML = `<span>📄</span><span class="fname">${file.name}</span><span class="fsize">reading...</span>`;
+
+    if (file.name.toLowerCase().endsWith('.pdf')) {
+      try {
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        const arrayBuffer = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+        let text = '';
+        for (let i = 1; i <= pdf.numPages; i++) {
+          const page = await pdf.getPage(i);
+          const content = await page.getTextContent();
+          text += content.items.map(item => item.str).join(' ') + '\n';
+        }
+        fileText = text;
+        fc.innerHTML = `<span>📄</span><span class="fname">${file.name}</span><span class="fsize">${(file.size/1024).toFixed(1)} KB · PDF extracted</span>`;
+      } catch (e) {
+        fc.innerHTML = `<span>📄</span><span class="fname">${file.name}</span><span class="fsize" style="color:var(--coral)">PDF read failed — paste text instead</span>`;
+      }
+    } else {
+      const reader = new FileReader();
+      reader.onload = ev => {
+        fileText = ev.target.result;
+        fc.innerHTML = `<span>📄</span><span class="fname">${file.name}</span><span class="fsize">${(file.size/1024).toFixed(1)} KB</span>`;
+      };
+      reader.readAsText(file);
+    }
+  }
+
+  function clearAll() {
+    document.getElementById('resume-text').value = '';
+    document.getElementById('file-chosen').style.display = 'none';
+    document.getElementById('file-input').value = '';
+    document.getElementById('error-msg').style.display = 'none';
+    fileText = '';
+  }
+
+  function showError(msg) {
+    const el = document.getElementById('error-msg');
+    el.textContent = msg;
+    el.style.display = 'block';
+  }
+
+  function showTab(name, btn) {
+    document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+    document.querySelectorAll('.tab').forEach(el => el.classList.remove('active'));
+    document.getElementById('tab-' + name).classList.add('active');
+    btn.classList.add('active');
+  }
+
+  const loadingLines = [
+    'Reading your resume...',
+    'Extracting skills and experience...',
+    'Matching to job opportunities...',
+    'Generating improvement tips...'
+  ];
+
+  async function analyze() {
+    const apiKey = document.getElementById('api-key').value.trim();
+    const pastedText = document.getElementById('resume-text').value.trim();
+    const content = pastedText || fileText;
+
+    document.getElementById('error-msg').style.display = 'none';
+
+    if (!apiKey) { showError('Please enter your Anthropic API key.'); return; }
+    if (!content) { showError('Please upload a resume file or paste your resume text.'); return; }
+
+    document.getElementById('upload-section').style.display = 'none';
+    document.getElementById('loading').style.display = 'block';
+
+    let msgIdx = 0;
+    const msgEl = document.getElementById('loading-msg');
+    msgEl.textContent = loadingLines[0];
+    const msgTimer = setInterval(() => {
+      msgIdx = (msgIdx + 1) % loadingLines.length;
+      msgEl.textContent = loadingLines[msgIdx];
+    }, 2200);
+
+    const prompt = `You are a professional resume analyst and career advisor. Carefully analyze the resume below.
+
+Respond ONLY with a valid JSON object — no markdown, no backticks, no commentary. Use this exact structure:
+
+{
+  "skills": {
+    "technical": ["up to 10 specific technical skills"],
+    "soft": ["up to 6 soft skills"],
+    "domain": ["up to 6 domain/industry knowledge areas"]
+  },
+  "jobs": [
+    { "title": "Specific Job Title", "company": "Type of company e.g. Tech startup, Law firm", "match": 91, "tags": ["Remote", "Full-time", "Senior"] },
+    { "title": "Job Title", "company": "Company type", "match": 84, "tags": ["Hybrid", "Contract"] },
+    { "title": "Job Title", "company": "Company type", "match": 76, "tags": ["On-site"] },
+    { "title": "Job Title", "company": "Company type", "match": 68, "tags": ["Entry-level"] }
+  ],
+  "improvements": [
+    { "issue": "Concise issue title", "suggestion": "Specific, actionable advice in 1-2 sentences." },
+    { "issue": "Concise issue title", "suggestion": "Specific, actionable advice in 1-2 sentences." },
+    { "issue": "Concise issue title", "suggestion": "Specific, actionable advice in 1-2 sentences." },
+    { "issue": "Concise issue title", "suggestion": "Specific, actionable advice in 1-2 sentences." }
+  ]
+}
+
+Resume:
+${content.substring(0, 5000)}`;
+
+    try {
+      const resp = await fetch('/api/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01'
+        },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-20250514',
+          max_tokens: 1200,
+          messages: [{ role: 'user', content: prompt }]
+        })
+      });
+
+      clearInterval(msgTimer);
+
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({}));
+        throw new Error(err.error?.message || `API error ${resp.status}`);
+      }
+
+      const data = await resp.json();
+      const raw = data.content.map(b => b.text || '').join('').replace(/```json|```/g, '').trim();
+      const parsed = JSON.parse(raw);
+      renderResults(parsed);
+
+    } catch (e) {
+      clearInterval(msgTimer);
+      document.getElementById('loading').style.display = 'none';
+      document.getElementById('upload-section').style.display = 'block';
+      showError('Error: ' + e.message);
+    }
+  }
+
+  function renderResults(d) {
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('results').style.display = 'block';
+
+    // Skills
+    const renderTags = (ids, items, cls) => {
+      document.getElementById(ids).innerHTML = (items || [])
+        .map(s => `<span class="tag ${cls}">${s}</span>`).join('');
+    };
+    renderTags('skills-tech', d.skills?.technical, 'tag-tech');
+    renderTags('skills-soft', d.skills?.soft, 'tag-soft');
+    renderTags('skills-domain', d.skills?.domain, 'tag-domain');
+
+    // Jobs
+    document.getElementById('jobs-list').innerHTML = (d.jobs || []).map(j => {
+      const pct = Math.round(j.match);
+      const cls = pct >= 80 ? 'high' : pct >= 65 ? 'mid' : 'low';
+      const barCls = pct >= 80 ? 'bar-high' : pct >= 65 ? 'bar-mid' : 'bar-low';
+      return `
+        <div class="job-card">
+          <div class="job-info">
+            <div class="job-title">${j.title}</div>
+            <div class="job-company">${j.company}</div>
+            <div class="job-tags">${(j.tags || []).map(t => `<span class="job-tag">${t}</span>`).join('')}</div>
+          </div>
+          <div class="match-score">
+            <div class="match-pct ${cls}">${pct}%</div>
+            <div class="match-label">match</div>
+            <div class="match-bar-wrap"><div class="match-bar ${barCls}" style="width:${pct}%"></div></div>
+          </div>
+        </div>`;
+    }).join('');
+
+    // Improvements
+    document.getElementById('improvements-list').innerHTML = (d.improvements || []).map((im, i) => `
+      <div class="improve-item">
+        <div class="imp-num">${i + 1}</div>
+        <div class="imp-body">
+          <div class="imp-issue">${im.issue}</div>
+          <div class="imp-tip">${im.suggestion}</div>
+        </div>
+      </div>`).join('');
+  }
+
+  function reset() {
+    document.getElementById('results').style.display = 'none';
+    document.getElementById('upload-section').style.display = 'block';
+    clearAll();
+  }
+</script>
+</body>
+</html>
